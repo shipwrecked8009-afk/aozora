@@ -449,7 +449,26 @@ addEventListener('popstate',e=>{
 const U={tab:'rank',mode:'author',kana:'あ',author:'',q:'',field:'all',n:100,shelf:'recent'};
 const TABS={rank:'ランキング',index:'索引',search:'検索',shelf:'本棚',config:'設定',help:'使い方'};
 const subOf=w=>MAP.get(w.id)?.sub||w.sub||'';
-const byTitle=(a,b)=>col.compare(a.yomi,b.yomi)||a.id-b.id;
+/* 並び順：題名の読み → 副題の番号（01、第二、上中下など） → 作品ID */
+const numCol=new Intl.Collator('ja',{numeric:true});
+function kanNum(t){
+  if(!/[十百]/.test(t))return +[...t].map(c=>'〇一二三四五六七八九'.indexOf(c)).join('');
+  let n=0,d=0;for(const c of t){if(c==='百'){n+=(d||1)*100;d=0}else if(c==='十'){n+=(d||1)*10;d=0}else d='〇一二三四五六七八九'.indexOf(c)}
+  return n+d;
+}
+function subNum(sub){
+  const t=(sub||'').normalize('NFKC').replace(/^[\s(「『【〔\[]+/,'');
+  const m=t.match(/^(?:第|その|其の|巻の|巻)?\s*(\d+|[〇一二三四五六七八九十百]+)/);
+  if(m)return /\d/.test(m[1])?+m[1]:kanNum(m[1]);
+  const k=t.match(/^(序|上|中|下|前[編篇]|後[編篇])(?=$|[\s)」』】〕\]の巻])/);
+  return k?{序:0,上:1,中:2,下:3,前:1,後:3}[k[1][0]]:1e9;
+}
+let readings=null,readingsOf=null;
+function reading(w){
+  if(readingsOf!==CAT){readingsOf=CAT;readings=new Map();for(const x of CAT){const y=readings.get(x.title);if(y===undefined||x.yomi<y)readings.set(x.title,x.yomi)}}
+  return readings.get(w.title)??w.yomi;
+}
+const byTitle=(a,b)=>numCol.compare(reading(a),reading(b))||numCol.compare(a.title,b.title)||subNum(a.sub)-subNum(b.sub)||a.id-b.id;
 const dlMark=id=>S.books[id]?.dl?'<span class="dl">✓保存済み</span>':'';
 const item=(w,lead='',extra='')=>`<div class="item" data-id="${esc(w.id)}">${lead}<div><b>${esc(w.title)}${subOf(w)?`　<span class="sub">${esc(subOf(w))}</span>`:''}</b><small>${esc(w.author)}${w.kana?'　'+esc(w.kana):''}${extra}${dlMark(w.id)}</small></div></div>`;
 const list=(a,f=w=>item(w))=>a.slice(0,U.n).map(f).join('')+(a.length>U.n?'<div class="row"><button data-more>さらに表示</button></div>':'')||'<p class="note">該当する作品はありません</p>';
