@@ -29,7 +29,7 @@ nav button{flex:1;border:0;background:none;border-radius:0;padding:14px 0;font-s
 nav button.on{background:none;color:var(--acc);font-weight:600}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .item{display:flex;gap:12px;align-items:center;padding:12px 2px;border-bottom:1px solid var(--line);cursor:pointer}
-.item b{display:block;font-weight:600}.item small{color:var(--sub);font-size:12px}
+.item b{display:block;font-weight:600}.sub{font-weight:400;font-size:14px}.dl{display:inline-block;margin-left:8px;color:var(--acc);font-weight:600}.item small{color:var(--sub);font-size:12px}
 .rank{min-width:2.4em;text-align:center;font-size:18px;color:var(--acc)}
 .note{color:var(--sub);font-size:13px;line-height:1.7;margin:10px 0}
 h2{font-size:15px;margin:18px 0 6px;border-left:3px solid var(--acc);padding-left:8px}
@@ -250,24 +250,26 @@ async function fetchBook(w){
 }
 async function keep(w,lines,stored){
   const ok=stored||await idb('book:'+w.id,lines)!==undefined;
-  const r=rec(w);r.dl=ok;saveBooks();return ok;
+  const r=rec(w);r.sub=subOf(w);r.dl=ok;saveBooks();return ok;
 }
 
 /* ---------- リーダー ---------- */
 let R=null;
 async function openBook(w,pos){
+  const entry={...state(),d:0,reader:1,u:snap()};
+  if(state().d)history.replaceState(entry,'');else history.pushState(entry,'');
   if($('#dlg').open)$('#dlg').close();
   toast('読み込み中…');
-  let lines;try{lines=await fetchBook(w)}catch(e){toast(e.message);return}
+  let lines;try{lines=await fetchBook(w)}catch(e){toast(e.message);if(state().reader)history.back();return}
+  if(!state().reader)return; // 読み込み中に「戻る」が押された
   $('#toast').style.display='none';
   const chunks=[];let c=null,total=0;
   lines.forEach((l,i)=>{if(!c||c.n>6000||(l.m&&c.n>800)){c={from:i,to:i,start:total,n:0};chunks.push(c)}c.to=i+1;c.n+=l.n;total+=l.n});
-  const r=rec(w);
+  const r=rec(w);r.sub=subOf(w);
   if(!r.status){r.status='読書中';r.start=today()}
   r.at=Date.now();saveBooks();
   R={w,lines,chunks,total,ci:-1,page:0,pages:1,last:Date.now()};
   $('#reader').classList.add('open');$('#menu').classList.remove('open');
-  history.pushState({reader:1},'');
   goto(pos??r.pos);
 }
 const offset=()=>{const c=R.chunks[R.ci];return Math.floor(c.start+c.n*R.page/R.pages)};
@@ -300,7 +302,7 @@ function show(){
   const atEnd=R.ci===R.chunks.length-1&&R.page===R.pages-1;
   r.pct=atEnd?100:Math.floor(pos/R.total*100);
   saveBooks();
-  $('#top').innerHTML=`<span>${esc(R.w.title)}</span><span>${esc(R.w.author)}</span>`;
+  $('#top').innerHTML=`<span>${esc([R.w.title,subOf(R.w)].filter(Boolean).join('　'))}</span><span>${esc(R.w.author)}</span>`;
   $('#bot').innerHTML=`<span>${r.pct}%</span><span>残り約${Math.ceil((R.total-pos)/500)}分</span>`;
   $('#seek').value=Math.round(pos/R.total*1000);
   const end=c.start+c.n*(R.page+1)/R.pages;
@@ -332,7 +334,6 @@ function finish(){
   if(r.status!=='読了'){r.status='読了';r.end=today();saveBooks();toast('読了しました');cardDialog(R.w.id)}else toast('最後のページです');
 }
 function closeReader(){if(!R)return;show();R=null;$('#reader').classList.remove('open');$('#flow').innerHTML='';render()}
-addEventListener('popstate',()=>{if($('#dlg').open)$('#dlg').close();closeReader()});
 {let x,y;const v=$('#view');
 v.addEventListener('pointerdown',e=>{x=e.clientX;y=e.clientY});
 v.addEventListener('pointerup',e=>{
@@ -367,7 +368,7 @@ $('#menu').onclick=e=>{const m=e.target.dataset.m;if(!m)return;
 };
 
 /* ---------- ダイアログ ---------- */
-function dialog(title,body){const d=$('#dlg');d.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center;margin-top:0"><b>${esc(title)}</b><button data-x>閉じる</button></div>${body}`;if(!d.open)d.showModal();d.scrollTop=0}
+function dialog(title,body){const d=$('#dlg');d.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center;margin-top:0"><b>${esc(title)}</b><button data-x>閉じる</button></div>${body}`;if(!d.open){d.showModal();if(!state().d)history.pushState({...state(),d:1},'')}d.scrollTop=0}
 function marksDialog(){const r=rec(R.w);
   dialog('しおり',r.marks.length?[...r.marks].sort((a,b)=>a.pos-b.pos).map(m=>`<div class="item" data-pos="${m.pos}"><div style="flex:1"><b>${esc(m.note||m.text)}</b><small>${m.pct}%・${m.date}　${esc(m.text)}</small></div><button data-del="${r.marks.indexOf(m)}">削除</button></div>`).join(''):'<p class="note">しおりはまだありません</p>')}
 function applyTheme(){document.documentElement.dataset.theme=S.set.theme;$('meta[name=theme-color]').content=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()}
@@ -418,15 +419,39 @@ $('#dlg').addEventListener('click',e=>{
   else if(a.undl){idb('book:'+a.undl,null).then(()=>{S.books[a.undl].dl=false;saveBooks();detail(a.undl)})}
   else if(a.star){const r=S.books[d.dataset.id];r.rating=+a.star;saveBooks();d.querySelectorAll('[data-star]').forEach(b=>b.textContent=+b.dataset.star<=r.rating?'★':'☆')}
   else if(a.img)cardImage(a.img);
-  else if(a.author){d.close();if(R)history.back();U.tab='index';U.mode='author';U.author=a.author;U.n=100;render()}
+  else if(a.author){const name=a.author;afterPop=()=>nav(()=>{U.tab='index';U.mode='author';U.author=name});history.go(R?-2:-1)}
 });
 $('#dlg').addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;const r=S.books[$('#dlg').dataset.id];r[f]=e.target.value;if(f==='status'&&f&&r.status==='読了'&&!r.end)r.end=today();saveBooks()});
-$('#dlg').addEventListener('close',()=>{if(!R)render()});
+$('#dlg').addEventListener('close',()=>{if(!$('#dlg').open&&state().d)history.back()});
+
+/* ---------- 画面の履歴（端末の「戻る」対応） ---------- */
+let afterPop=null;
+const state=()=>history.state||{};
+const snap=()=>({...U});
+function nav(change){
+  history.replaceState({...state(),y:scrollY},'');
+  change();U.n=100;
+  history.pushState({u:snap()},'');
+  render();scrollTo(0,0);
+}
+addEventListener('popstate',e=>{
+  const s=e.state||{},before=JSON.stringify(U);
+  if(s.u)Object.assign(U,s.u);
+  if(!s.d&&$('#dlg').open)$('#dlg').close();
+  if(!s.reader){
+    if(R)closeReader();else if(!s.d)render();
+    if(JSON.stringify(U)!==before)scrollTo(0,s.y||0);
+  }
+  const f=afterPop;afterPop=null;f?.();
+});
 
 /* ---------- 画面 ---------- */
 const U={tab:'rank',mode:'author',kana:'あ',author:'',q:'',field:'all',n:100,shelf:'recent'};
 const TABS={rank:'ランキング',index:'索引',search:'検索',shelf:'本棚',config:'設定',help:'使い方'};
-const item=(w,lead='',extra='')=>`<div class="item" data-id="${esc(w.id)}">${lead}<div><b>${esc(w.title)}</b><small>${esc(w.author)}${w.kana?'　'+esc(w.kana):''}${extra}</small></div></div>`;
+const subOf=w=>MAP.get(w.id)?.sub||w.sub||'';
+const byTitle=(a,b)=>col.compare(a.yomi,b.yomi)||a.id-b.id;
+const dlMark=id=>S.books[id]?.dl?'<span class="dl">✓保存済み</span>':'';
+const item=(w,lead='',extra='')=>`<div class="item" data-id="${esc(w.id)}">${lead}<div><b>${esc(w.title)}${subOf(w)?`　<span class="sub">${esc(subOf(w))}</span>`:''}</b><small>${esc(w.author)}${w.kana?'　'+esc(w.kana):''}${extra}${dlMark(w.id)}</small></div></div>`;
 const list=(a,f=w=>item(w))=>a.slice(0,U.n).map(f).join('')+(a.length>U.n?'<div class="row"><button data-more>さらに表示</button></div>':'')||'<p class="note">該当する作品はありません</p>';
 const FEATURED=['こころ|夏目','走れメロス|太宰','羅生門|芥川','吾輩は猫である|夏目','銀河鉄道の夜|宮沢','山月記|中島','人間失格|太宰','坊っちゃん|夏目','夢十夜|夏目','注文の多い料理店|宮沢','檸檬|梶井','蜘蛛の糸|芥川','ごん狐|新美','高瀬舟|森','舞姫|森'];
 const col=new Intl.Collator('ja');
@@ -457,13 +482,13 @@ index(){
   if(!CAT)return loading();
   const mb=(k,l)=>`<button data-mode="${k}" class="${U.mode===k?'on':''}">${l}</button>`;
   let h=`<div class="row">${mb('author','作家別')}${mb('title','作品別')}${mb('ndc','分野別')}</div>`;
-  if(U.mode==='author'&&U.author)return h+`<h2>${esc(U.author)}</h2><div class="row"><button data-author="">← 作家一覧</button></div>`+list(CAT.filter(w=>w.author===U.author).sort((a,b)=>col.compare(a.yomi,b.yomi)));
+  if(U.mode==='author'&&U.author)return h+`<h2>${esc(U.author)}</h2><div class="row"><button data-author="">← 作家一覧</button></div>`+list(CAT.filter(w=>w.author===U.author).sort(byTitle));
   if(U.mode==='ndc'){const N=[['913','小説・物語'],['911','詩歌'],['914','随筆・評論'],['915','日記・紀行'],['912','戯曲'],['K','児童向け'],['93','英米文学'],['1','哲学・宗教'],['2','歴史・地理'],['3','社会科学'],['4','自然科学'],['7','芸術']];
     const k=U.ndc??'913',hit=w=>k==='K'?w.ndc.includes('K'):(w.ndc.match(/\d+/g)||[]).some(n=>n.startsWith(k));
-    return h+`<div class="row">${N.map(([c,l])=>`<button data-ndc="${c}" class="${k===c?'on':''}">${l}</button>`).join('')}</div>`+list(CAT.filter(hit).sort((a,b)=>col.compare(a.yomi,b.yomi)))}
+    return h+`<div class="row">${N.map(([c,l])=>`<button data-ndc="${c}" class="${k===c?'on':''}">${l}</button>`).join('')}</div>`+list(CAT.filter(hit).sort(byTitle))}
   h+=ROWS.map(r=>`<div class="row kana">${[...r].map(c=>`<button data-kana="${c}" class="${U.kana===c?'on':''}">${c}</button>`).join('')}</div>`).join('');
   const match=s=>(s.normalize('NFD')[0]||'')===U.kana;
-  if(U.mode==='title')return h+list(CAT.filter(w=>match(w.yomi)).sort((a,b)=>col.compare(a.yomi,b.yomi)));
+  if(U.mode==='title')return h+list(CAT.filter(w=>match(w.yomi)).sort(byTitle));
   const m=new Map();for(const w of CAT)if(w.author&&match(w.ayomi)){const a=m.get(w.author)||{name:w.author,y:w.ayomi,n:0};a.n++;m.set(w.author,a)}
   return h+list([...m.values()].sort((a,b)=>col.compare(a.y,b.y)),a=>`<div class="item" data-author="${esc(a.name)}"><div><b>${esc(a.name)}</b><small>${a.n}作品</small></div></div>`);
 },
@@ -478,7 +503,7 @@ shelf(){
 },
 help(){
   return `<h2>はじめに</h2><div class="note">1. 「ホーム画面に追加」してアイコンから開く<br>2. 作品一覧（zip）をダウンロード<br>3. そのzipをアプリで選ぶ（解凍は不要）</div>${installButton()}
-  <h2>本を読む</h2><div class="note">検索や索引で本を選び「読む」。<br>縦書き：左をタップ／右へスワイプで次へ、右をタップで前へ（横書きは逆）。<br>中央をタップするとメニュー（戻る・しおり・目次・本文検索・読書カード・表示設定）。<br>「表示設定」で文字の大きさ、行間、1行の長さ、背景を変えられます。</div>
+  <h2>本を読む</h2><div class="note">検索や索引で本を選び「読む」。<br>縦書き：左をタップ／右へスワイプで次へ、右をタップで前へ（横書きは逆）。<br>端末の「戻る」で前の画面に戻ります。<br>中央をタップするとメニュー（戻る・しおり・目次・本文検索・読書カード・表示設定）。<br>「表示設定」で文字の大きさ、行間、1行の長さ、背景を変えられます。</div>
   <h2>圏外で読む（飛行機など）</h2><div class="note">出発前に、読みたい本を「⬇ ダウンロード」して一度開きます。<br>「設定」に「✓ 準備できています」と出ることを確認し、機内モードで開けるか試してください。<br>保存した本は「本棚」→「ダウンロード済み」にあります。</div>
   <h2>本が取得できないとき</h2><div class="note">作品の画面の「図書カード」からテキストファイルのzipをダウンロードし、「設定」→「テキスト・zip・XHTML」で選びます。</div>
   <h2>記録の保存</h2><div class="note">しおりや読書カードはこの端末の中だけに保存されます。ブラウザのサイトデータを消すと失われるので、「設定」→「記録を書き出す」で控えを取ってください。</div>`;
@@ -496,14 +521,15 @@ function results(){
   const terms=U.q.split(/[\s　]+/).filter(Boolean).map(norm);
   if(!terms.length)return '<p class="note">言葉を入力してください</p>';
   const a=CAT.filter(w=>{const t=norm(w.title+w.sub)+'\n'+norm(w.yomi),p=norm(w.author)+'\n'+norm(w.ayomi)+'\n'+norm(w.others.join());const s=U.field==='title'?t:U.field==='author'?p:t+'\n'+p;return terms.every(q=>s.includes(q))});
-  return `<p class="note">${a.length}件</p>`+list(a);
+  return `<p class="note">${a.length}件</p>`+list(a.sort(byTitle));
 }
 function render(){
   $('#main').innerHTML=VIEWS[U.tab]();
   $('#nav').innerHTML=Object.entries(TABS).map(([k,l])=>`<button data-tab="${k}" class="${U.tab===k?'on':''}">${l}</button>`).join('');
-  const q=$('#q');if(q){let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{U.q=q.value;U.n=100;$('#res').innerHTML=results()},200)}}
+  history.replaceState({...state(),u:snap()},'');
+  const q=$('#q');if(q){let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{U.q=q.value;U.n=100;history.replaceState({...state(),u:snap()},'');$('#res').innerHTML=results()},200)}}
 }
-$('#nav').onclick=e=>{const k=e.target.dataset.tab;if(k){U.tab=k;U.n=100;render();scrollTo(0,0)}};
+$('#nav').onclick=e=>{const k=e.target.dataset.tab;if(k&&k!==U.tab)nav(()=>U.tab=k);else if(k){U.n=100;render();scrollTo(0,0)}};
 $('#main').onclick=e=>{const t=e.target.closest('button,.item');if(!t)return;const a=t.dataset;
   if(a.id)return detail(a.id);
   if('more'in a)U.n+=200;
@@ -512,7 +538,7 @@ $('#main').onclick=e=>{const t=e.target.closest('button,.item');if(!t)return;con
   else if(a.mode){U.mode=a.mode;U.author='';U.n=100}
   else if(a.kana){U.kana=a.kana;U.n=100}
   else if(a.ndc){U.ndc=a.ndc;U.n=100}
-  else if(a.author!==undefined){U.author=a.author;U.n=100;scrollTo(0,0)}
+  else if(a.author!==undefined){nav(()=>U.author=a.author);return}
   else if(a.field)U.field=a.field;
   else if(a.shelf){U.shelf=a.shelf;U.n=100}
   else if('random'in a){if(CAT){const p=CAT.filter(w=>w.html&&w.kana==='新字新仮名');detail(p[Math.random()*p.length|0].id)}return}
@@ -534,6 +560,7 @@ $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
     const id='local-'+f.name;openBook({id,title,author:'端末のファイル'});
   }catch(err){toast(err.message)}
 };
+history.scrollRestoration='manual';history.replaceState({u:snap()},'');
 applyTheme();render();loadCatalog();
 if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
