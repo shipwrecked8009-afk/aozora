@@ -25,7 +25,7 @@ a{color:var(--acc)}
 #app{max-width:720px;margin:0 auto;padding:0 14px calc(84px + env(safe-area-inset-bottom))}
 header{padding:calc(14px + env(safe-area-inset-top)) 0 8px;font-size:20px;font-weight:600;letter-spacing:.15em}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav button{flex:1;border:0;background:none;border-radius:0;padding:14px 0;font-size:14px;color:var(--sub)}
+nav button{flex:1;border:0;background:none;border-radius:0;padding:14px 0;font-size:12px;white-space:nowrap;color:var(--sub)}
 nav button.on{background:none;color:var(--acc);font-weight:600}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .item{display:flex;gap:12px;align-items:center;padding:12px 2px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -425,7 +425,7 @@ $('#dlg').addEventListener('close',()=>{if(!R)render()});
 
 /* ---------- 画面 ---------- */
 const U={tab:'rank',mode:'author',kana:'あ',author:'',q:'',field:'all',n:100,shelf:'recent'};
-const TABS={rank:'ランキング',index:'索引',search:'検索',shelf:'本棚',config:'設定'};
+const TABS={rank:'ランキング',index:'索引',search:'検索',shelf:'本棚',config:'設定',help:'使い方'};
 const item=(w,lead='',extra='')=>`<div class="item" data-id="${esc(w.id)}">${lead}<div><b>${esc(w.title)}</b><small>${esc(w.author)}${w.kana?'　'+esc(w.kana):''}${extra}</small></div></div>`;
 const list=(a,f=w=>item(w))=>a.slice(0,U.n).map(f).join('')+(a.length>U.n?'<div class="row"><button data-more>さらに表示</button></div>':'')||'<p class="note">該当する作品はありません</p>';
 const FEATURED=['こころ|夏目','走れメロス|太宰','羅生門|芥川','吾輩は猫である|夏目','銀河鉄道の夜|宮沢','山月記|中島','人間失格|太宰','坊っちゃん|夏目','夢十夜|夏目','注文の多い料理店|宮沢','檸檬|梶井','蜘蛛の糸|芥川','ごん狐|新美','高瀬舟|森','舞姫|森'];
@@ -476,13 +476,20 @@ shelf(){
   const a=all.filter(F[U.shelf][1]).sort((x,y)=>y.at-x.at);
   return `<p class="note">読了 ${done.length}冊（今年 ${done.filter(r=>r.end.startsWith(today().slice(0,4))).length}冊）・読書時間 ${Math.round(all.reduce((s,r)=>s+r.sec,0)/60)}分</p><div class="row">${Object.entries(F).map(([k,v])=>`<button data-shelf="${k}" class="${U.shelf===k?'on':''}">${v[0]}</button>`).join('')}</div>`+list(a,r=>item(r,'',`　${esc(r.status)}${r.pct?' '+r.pct+'%':''}${r.marks.length?'　しおり'+r.marks.length:''}${r.rating?'　'+'★'.repeat(r.rating):''}`));
 },
+help(){
+  return `<h2>はじめに</h2><div class="note">1. 「ホーム画面に追加」してアイコンから開く<br>2. 作品一覧（zip）をダウンロード<br>3. そのzipをアプリで選ぶ（解凍は不要）</div>${installButton()}
+  <h2>本を読む</h2><div class="note">検索や索引で本を選び「読む」。<br>縦書き：左をタップ／右へスワイプで次へ、右をタップで前へ（横書きは逆）。<br>中央をタップするとメニュー（戻る・しおり・目次・本文検索・読書カード・表示設定）。<br>「表示設定」で文字の大きさ、行間、1行の長さ、背景を変えられます。</div>
+  <h2>圏外で読む（飛行機など）</h2><div class="note">出発前に、読みたい本を「⬇ ダウンロード」して一度開きます。<br>「設定」に「✓ 準備できています」と出ることを確認し、機内モードで開けるか試してください。<br>保存した本は「本棚」→「ダウンロード済み」にあります。</div>
+  <h2>本が取得できないとき</h2><div class="note">作品の画面の「図書カード」からテキストファイルのzipをダウンロードし、「設定」→「テキスト・zip・XHTML」で選びます。</div>
+  <h2>記録の保存</h2><div class="note">しおりや読書カードはこの端末の中だけに保存されます。ブラウザのサイトデータを消すと失われるので、「設定」→「記録を書き出す」で控えを取ってください。</div>`;
+},
 config(){
-  return `${installed?'':'<h2>アプリとして使う</h2>'+installButton()}<h2>オフライン起動</h2><p class="note">${S.offline?'✓ 準備できています。圏外でも起動できます':'未準備です。公開したURL(https)をオンラインで開いてください'}</p>
+  return `${installed?'':'<h2>アプリとして使う</h2>'+installButton()}<h2>オフライン起動</h2><p class="note">${S.offline?'✓ 準備できています。圏外でも起動できます':'準備中です。通信できる場所でアプリを一度閉じて開き直してください'}</p>
   <h2>表示</h2><div class="row"><button data-a="set">文字・背景・組み方向</button></div>
   <h2>データ</h2><div class="row"><button data-a="export">記録を書き出す</button><button data-a="import">記録を読み込む</button></div>
   <h2>作品一覧の読み込み・更新</h2>${catalogSteps}
   <h2>ファイルを開く</h2><div class="row"><button data-a="open">テキスト・zip・XHTML</button></div>
-  <p class="note">しおりや読書カードはこのブラウザ内に保存されます。機種変更の前に書き出してください。ダウンロードした本や一度開いた本は端末に保存されます（本棚の「ダウンロード済み」）。通信なしでアプリ自体を起動するには、Web上に公開して開いてください。<br>本文は有志のミラー（aozorahack）から取得します。新しい作品はない場合があります。<br>作品データ提供：<a href="${SITE}" target="_blank" rel="noopener">青空文庫</a></p>`;
+  <p class="note">しおりや読書カードはこのブラウザ内に保存されます。機種変更の前に書き出してください。ダウンロードした本や一度開いた本は端末に保存されます（本棚の「ダウンロード済み」）。<br>本文は有志のミラー（aozorahack）から取得します。新しい作品はない場合があります。<br>作品データ提供：<a href="${SITE}" target="_blank" rel="noopener">青空文庫</a></p>`;
 }};
 function results(){
   if(!CAT)return loading();
