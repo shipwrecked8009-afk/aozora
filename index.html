@@ -95,7 +95,7 @@ function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';cl
 /* ---------- 保存 ---------- */
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('az.'+k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem('az.'+k,JSON.stringify(v))}catch{toast('保存できませんでした')}};
-const S={books:load('books',{}),set:{theme:'kinari',fs:19,lh:1.9,vertical:true,...load('set',{})}};
+const S={books:load('books',{}),set:{theme:'kinari',fs:19,lh:1.9,vertical:true,pad:6,...load('set',{})}};
 const saveBooks=()=>save('books',S.books);
 function rec(w){const r=S.books[w.id]??={id:w.id,title:w.title,author:w.author,marks:[],fav:false,status:'',rating:0,memo:'',quotes:'',start:'',end:'',sec:0,pos:0,at:0};return r}
 let dbP;
@@ -274,6 +274,9 @@ const offset=()=>{const c=R.chunks[R.ci];return Math.floor(c.start+c.n*R.page/R.
 function layout(ci){
   const view=$('#view'),flow=$('#flow');R.ci=ci;const c=R.chunks[ci];
   view.classList.toggle('v',S.set.vertical);
+  const pad=S.set.vertical?S.set.pad:0;
+  view.style.top=`calc(34px + env(safe-area-inset-top) + ${pad}vh)`;
+  view.style.bottom=`calc(34px + env(safe-area-inset-bottom) + ${pad}vh)`;
   const W=view.clientWidth,H=view.clientHeight;
   document.documentElement.style.setProperty('--fs',S.set.fs+'px');
   document.documentElement.style.setProperty('--lh',S.set.lh);
@@ -370,6 +373,7 @@ function marksDialog(){const r=rec(R.w);
 function applyTheme(){document.documentElement.dataset.theme=S.set.theme;$('meta[name=theme-color]').content=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()}
 function settingsDialog(){const s=S.set,b=(k,v,l)=>`<button data-set="${k}" data-v="${v}" class="${String(s[k])===String(v)?'on':''}">${l}</button>`;
   dialog('表示設定',`<label>組み方向</label><div class="row">${b('vertical',true,'縦書き')}${b('vertical',false,'横書き')}</div>
+  <label>1行の長さ（縦書き）</label><div class="row">${b('pad',0,'長め')}${b('pad',6,'標準')}${b('pad',11,'短め')}</div>
   <label>背景</label><div class="row">${b('theme','kinari','生成り')}${b('theme','white','白')}${b('theme','night','夜')}</div>
   <label>文字の大きさ</label><div class="row">${[15,17,19,22,26].map((v,i)=>b('fs',v,['極小','小','中','大','特大'][i])).join('')}</div>
   <label>行間</label><div class="row">${b('lh',1.7,'狭')}${b('lh',1.9,'標準')}${b('lh',2.2,'広')}</div>`)}
