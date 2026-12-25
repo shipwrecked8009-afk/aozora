@@ -435,14 +435,23 @@ const kata=s=>s.replace(/[ぁ-ん]/g,c=>String.fromCharCode(c.charCodeAt(0)+96))
 const norm=s=>kata(s.normalize('NFKC').toLowerCase().replace(/\s/g,''));
 const catalogSteps=`<div class="note">1. <a href="${CSVZIP}">作品一覧（zip）をダウンロード</a><br>2. 下のボタンで、ダウンロードしたzipを選ぶ（解凍は不要）</div><div class="row"><button class="on" data-pick>作品一覧のzipを選ぶ</button></div>`;
 function loading(){return catReady?`<h2>最初に作品一覧を読み込みます</h2>${catalogSteps}`:'<p class="note">読み込み中…</p>'}
+let installEvent=null,installed=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;if(!R)render()});
+addEventListener('appinstalled',()=>{installed=true;installEvent=null;toast('ホーム画面に追加しました');if(!R)render()});
+const installButton=()=>installed?'':'<div class="row"><button class="on" data-install>ホーム画面に追加（アプリとしてインストール）</button></div>';
+async function install(){
+  if(installEvent){const e=installEvent;installEvent=null;e.prompt();await e.userChoice;return}
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent);
+  dialog('ホーム画面に追加',`<p class="note">${ios?'Safariでこのページを開き、共有ボタン（□に↑）→「ホーム画面に追加」を選んでください。':'Chromeでこのページを開き、右上の︙ →「アプリをインストール」または「ホーム画面に追加」を選んでください。'}<br>LINEやSNSの中の画面では追加できないことがあります。追加済みの場合は、ホーム画面のアイコンから開いてください。</p>`);
+}
 const VIEWS={
 rank(){
-  if(!CAT)return loading();
+  if(!CAT)return installButton()+loading();
   if(RANK?.items?.length){const a=RANK.items.map(x=>({x,w:MAP.get(String(x.id))})).filter(v=>v.w);
     return `<p class="note">青空文庫アクセスランキング（XHTML版・${esc(RANK.month)}）</p>`+list(a,v=>item(v.w,`<span class="rank">${v.x.rank}</span>`,v.x.count?'　'+v.x.count.toLocaleString()+'回':''))}
   const f=FEATURED.map(s=>{const[t,a]=s.split('|');return CAT.filter(w=>w.title===t&&w.author.startsWith(a)).sort((x,y)=>(y.kana==='新字新仮名')-(x.kana==='新字新仮名'))[0]}).filter(Boolean);
   const nw=[...CAT].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,20);
-  return `<p class="note">公式ランキングのデータは未取得です（READMEの手順で追加できます）。<a href="${SITE}access_ranking/" target="_blank" rel="noopener">公式ランキングを見る</a></p><h2>定番の名作</h2>${f.map(w=>item(w)).join('')}<h2>新着作品</h2>${nw.map(w=>item(w,'',`　${esc(w.date)}公開`)).join('')}`;
+  return installButton()+`<p class="note"><a href="${SITE}access_ranking/" target="_blank" rel="noopener">公式ランキングを見る</a></p><h2>定番の名作</h2>${f.map(w=>item(w)).join('')}<h2>新着作品</h2>${nw.map(w=>item(w,'',`　${esc(w.date)}公開`)).join('')}`;
 },
 index(){
   if(!CAT)return loading();
@@ -468,7 +477,7 @@ shelf(){
   return `<p class="note">読了 ${done.length}冊（今年 ${done.filter(r=>r.end.startsWith(today().slice(0,4))).length}冊）・読書時間 ${Math.round(all.reduce((s,r)=>s+r.sec,0)/60)}分</p><div class="row">${Object.entries(F).map(([k,v])=>`<button data-shelf="${k}" class="${U.shelf===k?'on':''}">${v[0]}</button>`).join('')}</div>`+list(a,r=>item(r,'',`　${esc(r.status)}${r.pct?' '+r.pct+'%':''}${r.marks.length?'　しおり'+r.marks.length:''}${r.rating?'　'+'★'.repeat(r.rating):''}`));
 },
 config(){
-  return `<h2>オフライン起動</h2><p class="note">${S.offline?'✓ 準備できています。圏外でも起動できます':'未準備です。公開したURL(https)をオンラインで開いてください'}</p>
+  return `${installed?'':'<h2>アプリとして使う</h2>'+installButton()}<h2>オフライン起動</h2><p class="note">${S.offline?'✓ 準備できています。圏外でも起動できます':'未準備です。公開したURL(https)をオンラインで開いてください'}</p>
   <h2>表示</h2><div class="row"><button data-a="set">文字・背景・組み方向</button></div>
   <h2>データ</h2><div class="row"><button data-a="export">記録を書き出す</button><button data-a="import">記録を読み込む</button></div>
   <h2>作品一覧の読み込み・更新</h2>${catalogSteps}
@@ -492,6 +501,7 @@ $('#main').onclick=e=>{const t=e.target.closest('button,.item');if(!t)return;con
   if(a.id)return detail(a.id);
   if('more'in a)U.n+=200;
   else if('pick'in a){$('#file').click();return}
+  else if('install'in a){install();return}
   else if(a.mode){U.mode=a.mode;U.author='';U.n=100}
   else if(a.kana){U.kana=a.kana;U.n=100}
   else if(a.ndc){U.ndc=a.ndc;U.n=100}
