@@ -61,6 +61,7 @@ dialog label{display:block;font-size:13px;color:var(--sub);margin:10px 0 4px}
 #menu{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 14px calc(12px + env(safe-area-inset-bottom));display:none}
 #menu.open{display:block}
 #menu .row button{flex:1;min-width:4.5em;padding:8px 4px;font-size:13px}
+#update{position:fixed;left:12px;right:12px;bottom:calc(60px + env(safe-area-inset-bottom));display:none;justify-content:space-between;align-items:center;gap:8px;background:var(--card);border:1px solid var(--acc);border-radius:12px;padding:10px 14px;z-index:8;font-size:14px}
 #seek{padding:0;border:0;background:none}
 #toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:13px;z-index:30;display:none;white-space:nowrap}
 </style>
@@ -81,9 +82,11 @@ dialog label{display:block;font-size:13px;color:var(--sub);margin:10px 0 4px}
 </div>
 <dialog id="dlg"></dialog>
 <div id="toast"></div>
+<div id="update"><span>新しい版があります</span><button>再読み込み</button></div>
 <input type="file" id="file" accept=".txt,.zip,.html,.json,.csv" hidden>
 <script>
 "use strict";
+const VERSION='11';
 const MIRROR='https://raw.githubusercontent.com/aozorahack/aozorabunko_text/master/';
 const CSVZIP='https://www.aozora.gr.jp/index_pages/list_person_all_extended_utf8.zip';
 const SITE='https://www.aozora.gr.jp/';
@@ -254,7 +257,7 @@ async function keep(w,lines,stored){
 }
 
 /* ---------- リーダー ---------- */
-let R=null;
+let R=null,pendingMark=null;
 async function openBook(w,pos){
   const entry={...state(),d:0,reader:1,u:snap()};
   if(state().d)history.replaceState(entry,'');else history.pushState(entry,'');
@@ -356,7 +359,8 @@ const excerpt=pos=>{let n=0;for(const l of R.lines){n+=l.n;if(n>pos){const d=doc
 $('#menu').onclick=e=>{const m=e.target.dataset.m;if(!m)return;
   $('#menu').classList.remove('open');
   if(m==='close')history.back();
-  if(m==='mark'){const r=rec(R.w),pos=offset();r.marks.push({pos,text:excerpt(pos),note:prompt('しおりのメモ（空欄でも可）','')||'',date:today(),pct:Math.floor(pos/R.total*100)});saveBooks();show();toast('しおりを挟みました')}
+  if(m==='mark'){const pos=offset();pendingMark={pos,text:excerpt(pos),date:today(),pct:Math.floor(pos/R.total*100)};
+    dialog('しおりを挟む',`<p class="note">${esc(pendingMark.text)}</p><label>メモ（空欄でも可）</label><textarea id="markNote" rows="3"></textarea><div class="row"><button class="on" data-savemark>挟む</button></div>`)}
   if(m==='marks')marksDialog();
   if(m==='toc'){const t=R.lines.map((l,i)=>[l,i]).filter(a=>a[0].m);
     dialog('目次',t.length?t.map(([l,i])=>`<div class="item" data-line="${i}">${l.h}</div>`).join(''):'<p class="note">この作品には見出しがありません</p>')}
@@ -408,6 +412,7 @@ function cardImage(id){const r=S.books[id],c=document.createElement('canvas'),g=
 $('#dlg').addEventListener('click',e=>{
   const t=e.target.closest('button,[data-line],[data-pos]'),d=$('#dlg');if(!t)return;const a=t.dataset;
   if('x'in a)d.close();
+  else if('savemark'in a){if(R&&pendingMark){rec(R.w).marks.push({...pendingMark,note:$('#markNote').value.trim()});pendingMark=null;saveBooks();show();toast('しおりを挟みました')}d.close()}
   else if(a.del!==undefined){rec(R.w).marks.splice(+a.del,1);saveBooks();marksDialog();show()}
   else if(a.line!==undefined){d.close();gotoLine(+a.line)}
   else if(a.pos!==undefined){d.close();goto(+a.pos)}
@@ -580,7 +585,25 @@ $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
   }catch(err){toast(err.message)}
 };
 history.scrollRestoration='manual';history.replaceState({u:snap()},'');
-applyTheme();render();loadCatalog();
+/* ---------- 更新の確認 ---------- */
+let fresh=null;
+async function checkUpdate(){
+  if(!location.protocol.startsWith('http'))return;
+  try{
+    const r=await fetch('index.html?check='+Date.now(),{cache:'no-store'});if(!r.ok)return;
+    const text=await r.text(),m=text.match(/const VERSION='(\d+)'/);
+    if(m&&+m[1]>+VERSION){fresh=text;$('#update').style.display='flex'}
+  }catch{} // 圏外では何もしない
+}
+$('#update button').onclick=async()=>{
+  try{for(const name of (await caches.keys()).filter(n=>n.startsWith('aozora-'))){
+    const c=await caches.open(name);
+    for(const u of ['./','index.html'])await c.put(u,new Response(fresh,{headers:{'content-type':'text/html; charset=utf-8'}}));
+  }}catch{}
+  location.reload();
+};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
+applyTheme();render();loadCatalog();checkUpdate();
 if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
   navigator.serviceWorker.ready.then(()=>{S.offline=true;if(U.tab==='config'&&!R)render()});
